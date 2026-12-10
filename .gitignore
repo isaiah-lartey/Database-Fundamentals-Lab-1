@@ -1,0 +1,14 @@
+*.db
+*.sqlite
+.idea/
+*.env
+target/
+*.class
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+.DS_Store
+*.zip
+.github/
