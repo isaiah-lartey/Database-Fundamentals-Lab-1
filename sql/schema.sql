@@ -3,6 +3,8 @@
 -- Referential actions are RESTRICT throughout: history settles billing disputes,
 -- so nothing with history may be deleted. People are removed with is_active = FALSE.
 
+BEGIN;
+
 CREATE EXTENSION IF NOT EXISTS btree_gist;  -- lets EXCLUDE mix "=" on tutor_id with "&&" on a time range
 
 -- The CASCADE below only drops the tables; it is not a foreign-key action.
@@ -60,7 +62,7 @@ CREATE TABLE rate_change (
     effective_from DATE          NOT NULL,
     changed_by     TEXT          NOT NULL,
     changed_at     TIMESTAMPTZ   NOT NULL DEFAULT now(),
-    UNIQUE (student_id, effective_from)  -- one rate per student per day
+    UNIQUE (student_id, effective_from),  -- one rate per student per day
     UNIQUE (student_id, rate_change_id)
 );
 
@@ -91,12 +93,10 @@ ALTER TABLE session ADD CONSTRAINT no_tutor_overlap
 
 -- Who took part in a session, and what each student was charged.
 -- rate_charged is a frozen snapshot so a later correction to rate_change cannot rewrite a past bill.
--- Known gap: rate_change_id is not guarded to the same student (a plain FK cannot express it).
 CREATE TABLE session_student (
     session_id     INT          NOT NULL REFERENCES session     (session_id)     ON DELETE RESTRICT,
     student_id     INT          NOT NULL REFERENCES student     (student_id)     ON DELETE RESTRICT,
-    attendance     TEXT         NOT NULL DEFAULT 'PENDING'
-                   CHECK (attendance IN ('PENDING', 'ATTENDED', 'NO_SHOW')),
+    attendance     TEXT         NOT NULL DEFAULT 'PENDING'      CHECK (attendance IN ('PENDING', 'ATTENDED', 'NO_SHOW', 'CANCELLED')),
     rate_change_id INT NOT NULL,
     rate_charged   NUMERIC(8,2) NOT NULL CHECK (rate_charged >= 0),
     PRIMARY KEY (session_id, student_id),
@@ -139,3 +139,5 @@ CREATE TABLE progress_note (
     FOREIGN KEY (session_id, student_id)
         REFERENCES session_student (session_id, student_id) ON DELETE RESTRICT
 );
+
+COMMIT;
