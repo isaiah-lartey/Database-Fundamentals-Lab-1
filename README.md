@@ -125,7 +125,9 @@ Expected: `ERROR: duplicate key value violates unique constraint "one_booking_pe
 ```bash
 mvn jacoco:report             # coverage report at target/site/jacoco/index.html
 mvn pitest:mutationCoverage   # mutation tests
+```
 
+## Design in one page
 - **3NF** throughout — `MODEL.md §Third normal form`.
 - **Double-booking** blocked three ways: partial `UNIQUE`, `EXCLUDE` on ranges, capacity trigger on `session_student`.
 - **History**: `rate_change`, `session_reschedule`, `session_change`, frozen `rate_charged`.
