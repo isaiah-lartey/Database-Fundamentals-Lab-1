@@ -1,7 +1,6 @@
 # Bright Path Tutoring Centre: Data Model
 
 Naming: singular `snake_case` tables, `<table>_id` primary keys, `UPPER_CASE` status values.
-Diagrams are Mermaid; GitHub renders them.
 
 ## Conceptual ERD
 
@@ -76,7 +75,7 @@ erDiagram
     session_student {
         int session_id PK,FK
         int student_id PK,FK
-        text attendance "PENDING, ATTENDED, NO_SHOW"
+        text attendance "PENDING, ATTENDED, NO_SHOW, CANCELLED"
         int rate_change_id FK
         numeric rate_charged
     }
