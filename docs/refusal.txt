@@ -1,0 +1,31 @@
+== Test 1: same tutor, same start time
+INSERT INTO session(tutor_id,subject_id,start_time,duration_min,status) VALUES ((SELECT tutor_id FROM tutor WHERE name='Mr Adjei'),(SELECT subject_id FROM subject WHERE name='Maths'),'2025-02-25 13:00',60,'COMPLETED');
+ERROR:  duplicate key value violates unique constraint "one_booking_per_tutor_slot"
+DETAIL:  Key (tutor_id, start_time)=(1, 2025-02-25 13:00:00) already exists.
+
+== Test 2: same tutor, overlapping time
+INSERT INTO session(tutor_id,subject_id,start_time,duration_min,status) VALUES ((SELECT tutor_id FROM tutor WHERE name='Mr Adjei'),(SELECT subject_id FROM subject WHERE name='Maths'),'2025-02-25 13:30',60,'COMPLETED');
+ERROR:  conflicting key value violates exclusion constraint "no_tutor_overlap"
+DETAIL:  Key (tutor_id, tsrange(start_time, start_time + duration_min::double precision * '00:01:00'::interval))=(1, ["2025-02-25 13:30:00","2025-02-25 14:30:00")) conflicts with existing key (tutor_id, tsrange(start_time, start_time + duration_min::double precision * '00:01:00'::interval))=(1, ["2025-02-25 13:00:00","2025-02-25 14:00:00")).
+
+== Test 3: different tutor, same time (accepted, then rolled back)
+BEGIN; INSERT INTO session(tutor_id,subject_id,start_time,duration_min,status) VALUES ((SELECT tutor_id FROM tutor WHERE name='Ms Owusu'),(SELECT subject_id FROM subject WHERE name='Maths'),'2025-02-25 13:00',60,'COMPLETED'); ROLLBACK;
+BEGIN
+INSERT 0 1
+ROLLBACK
+
+== Test 4: delete a student who has history
+DELETE FROM student WHERE name='Kojo Mensah';
+ERROR:  update or delete on table "student" violates foreign key constraint "guardian_student_student_id_fkey" on table "guardian_student"
+DETAIL:  Key (student_id)=(3) is still referenced from table "guardian_student".
+
+== Test 5: progress note for a student not in the session
+INSERT INTO progress_note(session_id,student_id,author,body) VALUES (1,(SELECT student_id FROM student WHERE name='Kojo Mensah'),'Mr Adjei','x');
+ERROR:  insert or update on table "progress_note" violates foreign key constraint "progress_note_session_id_student_id_fkey"
+DETAIL:  Key (session_id, student_id)=(1, 3) is not present in table "session_student".
+
+== Test 6: uppercase guardian email
+INSERT INTO guardian(name,phone,email) VALUES ('X','0','X@EXAMPLE.COM');
+ERROR:  new row for relation "guardian" violates check constraint "guardian_email_check"
+DETAIL:  Failing row contains (8, X, 0, X@EXAMPLE.COM, t).
+
