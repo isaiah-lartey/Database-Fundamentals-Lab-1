@@ -1,0 +1,156 @@
+# Bright Path Tutoring Centre: Data Model
+
+Naming: singular `snake_case` tables, `<table>_id` primary keys, `UPPER_CASE` status values.
+Diagrams are Mermaid; GitHub renders them.
+
+## Conceptual ERD
+
+```mermaid
+erDiagram
+    GUARDIAN }o--o{ STUDENT : "is responsible for"
+    STUDENT ||--o{ RATE_CHANGE : "is charged under"
+    STUDENT }o--o{ SESSION : "attends"
+    TUTOR ||--o{ SESSION : "teaches"
+    SUBJECT ||--o{ SESSION : "is about"
+    TUTOR }o--o{ SUBJECT : "can teach"
+    SESSION ||--o{ SESSION_RESCHEDULE : "is moved by"
+    SESSION ||--o{ PROGRESS_NOTE : "produces"
+    STUDENT ||--o{ PROGRESS_NOTE : "is about"
+```
+
+## Logical ERD
+
+```mermaid
+erDiagram
+    guardian ||--o{ guardian_student : "is responsible for"
+    student ||--o{ guardian_student : "has"
+    student ||--o{ rate_change : "is charged under"
+    student ||--o{ session_student : "attends"
+    session ||--o{ session_student : "has"
+    tutor ||--o{ session : "teaches"
+    subject ||--o{ session : "is about"
+    tutor ||--o{ tutor_subject : "can teach"
+    subject ||--o{ tutor_subject : "is taught by"
+    session ||--o{ session_reschedule : "is moved by"
+    session ||--o{ session_change : "is audited by"
+    rate_change ||--o{ session_student : "applied to"
+    session_student ||--o| progress_note : "has"
+
+    guardian {
+        int guardian_id PK
+        text name
+        text phone
+        text email "UNIQUE, lowercase"
+        boolean is_active
+    }
+    student {
+        int student_id PK
+        text name
+        boolean is_active
+    }
+    guardian_student {
+        int guardian_id PK,FK
+        int student_id PK,FK
+    }
+    tutor {
+        int tutor_id PK
+        text name
+        boolean is_active
+    }
+    subject {
+        int subject_id PK
+        text name "UNIQUE"
+    }
+    tutor_subject {
+        int tutor_id PK,FK
+        int subject_id PK,FK
+    }
+    session {
+        int session_id PK
+        int tutor_id FK
+        int subject_id FK
+        timestamp start_time
+        int duration_min
+        text status "SCHEDULED, COMPLETED, CANCELLED"
+    }
+    session_student {
+        int session_id PK,FK
+        int student_id PK,FK
+        text attendance "PENDING, ATTENDED, NO_SHOW"
+        int rate_change_id FK
+        numeric rate_charged
+    }
+    session_reschedule {
+        int session_reschedule_id PK
+        int session_id FK
+        timestamp from_start_time
+        timestamp to_start_time
+        text reason
+        text changed_by
+        timestamptz changed_at
+    }
+    session_change {
+        int session_change_id PK
+        int session_id FK
+        text field_changed "e.g. status"
+        text old_value
+        text new_value
+        text changed_by
+        timestamptz changed_at
+    }
+    rate_change {
+        int rate_change_id PK
+        int student_id FK
+        numeric old_rate
+        numeric new_rate
+        date effective_from
+        text changed_by
+        timestamptz changed_at
+    }
+    progress_note {
+        int session_id PK,FK
+        int student_id PK,FK
+        text author
+        timestamptz written_at
+        text body
+    }
+```
+
+`progress_note` has `FOREIGN KEY (session_id, student_id) REFERENCES session_student(session_id, student_id)`; a note cannot exist for a student who was not in the session.
+
+`session_change` records changes to fields other than `start_time`; time moves live in `session_reschedule`.
+
+Read aloud:
+- A guardian is responsible for zero or more students; a student has one or more guardians (a modelling statement, not enforceable by a plain FK).
+- A tutor teaches zero or more sessions; a session has exactly one tutor. Same for subject.
+- A session has zero or more students (none yet when first scheduled; many for a group); a student attends zero or more sessions.
+- A student has one or more `rate_change` rows over time (the first is the initial rate); each belongs to exactly one student.
+- A session has zero or more reschedules; each reschedule belongs to exactly one session.
+- A session-student has zero or one progress note; a note belongs to exactly one session-student.
+
+## Referential actions
+
+All `RESTRICT`. There is no `CASCADE` and no `SET NULL`. Several FK columns are part of a primary key, where `SET NULL` is impossible. People are removed with `is_active = FALSE`. History must outlive staff, students and sessions because it settles billing disputes.
+
+A reschedule updates `session.start_time` and inserts a `session_reschedule` row in one transaction; the last row's `to_start_time` must equal the session's current `start_time`. If the new time conflicts with another session for the same tutor, the `EXCLUDE` constraint fires on the `UPDATE` and the transaction rolls back.
+
+## Ambiguity log
+
+Ordered by business impact. **H** — breaks the brief's must-never rule, a billing answer, or history. **M** — affects a question or a policy the brief leaves open. **L** — modelling choice with no direct wrong answer.
+
+| # | Impact | What is unclear | Why it is ambiguous (the options) | Decision | Reason |
+|---|---|---|---|---|---|
+| 1 | H | What counts as "the same slot" for a tutor? | Brief says "same slot" but not whether 15:00–16:30 and 15:15–16:15 clash.<br>• (a) same `start_time` only<br>• (b) overlapping ranges | Both — exact via partial UNIQUE, overlap via EXCLUDE constraint. | A 15-minute overlap is still two students in one chair. |
+| 2 | H | Where does the rate that applied to a session live? | • (a) session references a `rate_change` row only<br>• (b) snapshot the number on the session<br>• (c) both | Both — `session_student.rate_change_id` (provenance) and `session_student.rate_charged` (frozen). | Reference alone lets a retroactive edit to `rate_change` rewrite a past bill; the snapshot is what was actually charged. |
+| 3 | H | `rate_changes.csv` covers only 2 of 7 students. | Five students have no rate row.<br>• (a) backfill from `sessions.hourly_rate_ghs`<br>• (b) leave null (Q5 unanswerable)<br>• (c) reject the data | Backfill every student with an initial row dated 2025-02-01. | 2025-02-01 is the start of the data; no other change is logged, so the rate is assumed constant until one is. |
+| 4 | H | Two COMPLETED sessions for Mr Adjei at 2025-02-25 13:00 (sessions 39, 40). | Both cannot have happened.<br>• (a) delete one<br>• (b) change one's time<br>• (c) flag and pick one to seed | Seed Adwoa's; keep Kojo's as the rejected-insert demo. Flagged for the manager. | The data cannot say which is wrong. A constraint can only be installed once a human resolves the duplicate. |
+| 5 | H | Deleting a person or session that has history. | • (a) CASCADE<br>• (b) SET NULL<br>• (c) RESTRICT | RESTRICT everywhere; `is_active = FALSE` for soft-delete. | History settles billing disputes and must outlive staff changes. |
+| 6 | M | Does a cancelled session still block the tutor's slot? | • (a) slot stays blocked<br>• (b) slot frees up | Frees up. Only SCHEDULED and COMPLETED hold the slot. | A cancelled session didn't happen; the tutor can be rebooked. |
+| 7 | M | What does `rescheduled_from` hold in the export? | Values look like timestamps, not session ids.<br>• (a) FK to another session row<br>• (b) old start time of the same session | Old start time. One session moves; each move is a `session_reschedule` row. | Rows 36, 37, 38 are one lesson spread over three rows — a chain of moves, not three sessions. |
+| 8 | M | Is `RESCHEDULED` a session status? | Raw data has it as a status value.<br>• (a) keep as status<br>• (b) treat as an event stored elsewhere | Event — lives in `session_reschedule`. `session.status` is SCHEDULED / COMPLETED / CANCELLED. | A session that moved still has a current state; the move is history, not state. |
+| 9 | M | Is a no-show billed? | Brief is silent.<br>• (a) bill<br>• (b) don't bill | Store both facts (status + attendance); default = billed; policy is one clause in Q2. | The tutor delivered the slot. Reversing the policy is one `CASE` wrapper in the query, not a schema change. |
+| 10 | M | Do free-form progress notes belong in the relational schema? | Brief: "manager is unsure". Notes vary in shape and length.<br>• (a) TEXT column on session<br>• (b) separate relational table<br>• (c) document store | Separate `progress_note` table, one optional note per student per session, `body` as TEXT. | Postgres TEXT has no practical limit. Notes need the same joins and history as everything else; a second system adds little at this scale. |
+| 11 | L | Guardian to student — one-to-many or many-to-many? | Data shows one guardian per student, but siblings and two-parent homes are real.<br>• (a) FK on student<br>• (b) join table | Many-to-many via `guardian_student`. | Absorbs siblings and dual guardianship without a rebuild. |
+| 12 | L | Do tutors teach only their listed subjects? | `tutors.csv` lists subjects; 18 of 41 sessions use a subject outside the list.<br>• (a) enforce<br>• (b) record only | Record only, do not enforce. | A constraint would reject real history. |
+| 13 | L | How is revenue computed per session? | Brief says rate is hourly; durations may vary.<br>• (a) rate flat per session<br>• (b) rate × duration / 60 | `rate_charged * duration_min / 60`. | The rate is hourly; a 45-minute session should not be billed as a full hour. |
+| 14 | L | "Who changed a session and when" — how much to log? | Brief asks this generally, not only for reschedules.<br>• (a) log reschedules only<br>• (b) log every field change | `session_reschedule` for time moves; `session_change` for any other field. | Reschedules have business shape (from, to, reason) a generic log cannot express; other field changes still need who/when. |
