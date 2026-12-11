@@ -74,7 +74,9 @@ CREATE TABLE session (
     start_time   TIMESTAMP NOT NULL,
     duration_min INT       NOT NULL CHECK (duration_min > 0),
     status       TEXT      NOT NULL DEFAULT 'SCHEDULED'
-                 CHECK (status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED'))
+                 CHECK (status IN ('SCHEDULED', 'COMPLETED', 'CANCELLED')),
+    -- One-to-one sessions have capacity 1; group sessions set it higher.
+    capacity     INT       NOT NULL DEFAULT 1 CHECK (capacity >= 1)
 );
 
 -- THE RULE: a tutor can never be booked twice in the same slot. Only CANCELLED frees a slot.
@@ -139,5 +141,42 @@ CREATE TABLE progress_note (
     FOREIGN KEY (session_id, student_id)
         REFERENCES session_student (session_id, student_id) ON DELETE RESTRICT
 );
+
+-- Capacity: refuse a session_student row once the session is full.
+-- The row lock on session serialises concurrent inserts, so two concurrent
+-- enrolments cannot both pass the count check.
+CREATE FUNCTION enforce_session_capacity() RETURNS TRIGGER AS $$
+DECLARE
+    cap      INT;
+    enrolled INT;
+BEGIN
+    SELECT capacity INTO cap FROM session WHERE session_id = NEW.session_id FOR UPDATE;
+    SELECT COUNT(*) INTO enrolled FROM session_student WHERE session_id = NEW.session_id;
+    IF enrolled >= cap THEN
+        RAISE EXCEPTION 'session % is at capacity %', NEW.session_id, cap
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER session_capacity_check
+BEFORE INSERT ON session_student
+FOR EACH ROW EXECUTE FUNCTION enforce_session_capacity();
+
+-- Audit: log any non-time field change on a session (e.g. status).
+-- Time moves are logged by the app in session_reschedule.
+-- current_user is the DB role, not the app user; see RATIONALE.
+CREATE FUNCTION log_session_change() RETURNS TRIGGER AS $$
+BEGIN
+    IF OLD.status IS DISTINCT FROM NEW.status THEN
+        INSERT INTO session_change (session_id, field_changed, old_value, new_value, changed_by, changed_at)
+        VALUES (NEW.session_id, 'status', OLD.status, NEW.status, current_user::text, now());
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER session_status_audit
+AFTER UPDATE ON session
+FOR EACH ROW EXECUTE FUNCTION log_session_change();
 
 COMMIT;
