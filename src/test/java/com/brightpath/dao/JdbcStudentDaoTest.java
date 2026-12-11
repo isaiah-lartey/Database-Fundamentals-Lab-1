@@ -27,7 +27,7 @@ class JdbcStudentDaoTest {
 
     @AfterEach
     void removeCreatedStudents() {
-        createdIds.forEach(id -> students.findById(id).ifPresent(t -> students.delete(t.id())));
+        createdIds.forEach(id -> students.findById(id).ifPresent(s -> students.delete(s.id())));
     }
 
     @DisplayName("A created student can be read back by id, and starts active")

@@ -102,7 +102,9 @@ mvn -q test          # 31 tests
 mvn -q org.codehaus.mojo:exec-maven-plugin:3.5.0:java          
 ```
 
-`.env` is gitignored; `.env.example` is committed with placeholders.
+- `.env` is gitignored; `.env.example` is committed with placeholders.
+
+- `Demo` uses `System.out.println` for demo narration only — not production logging. Tests run against the seeded database from Steps 1–2; each test cleans up its own rows via `@AfterEach`, so the seed state is preserved between runs.
 
 ### 6. Prove the constraints refuse
 
@@ -130,3 +132,10 @@ Expected: `ERROR: duplicate key value violates unique constraint "one_booking_pe
 ## Known limits
 
 `RATIONALE.md §8`. Short version: `changed_by` is the DB role, not a staff member; `session_student` edits are unaudited; `tutor_subject` recorded, not enforced.
+
+### 7. Optional: coverage and mutation testing
+
+```bash
+mvn jacoco:report             # coverage report at target/site/jacoco/index.html
+mvn pitest:mutationCoverage   # mutation tests
+```

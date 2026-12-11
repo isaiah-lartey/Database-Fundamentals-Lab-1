@@ -58,7 +58,10 @@ public final class Demo {
 
     private static void showDeleteWithHistoryIsRefused(StudentDao students) {
         System.out.println("== Delete a student with history (Kojo Mensah)");
-        Student kojo = students.findByName("Kojo Mensah").getFirst();
+        Student kojo = students.findByName("Kojo Mensah").stream()
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException(
+                "seed row missing: no student named 'Kojo Mensah'. Run sql/seed.sql first."));
         try {
             students.delete(kojo.id());
         } catch (RecordInUseException refused) {

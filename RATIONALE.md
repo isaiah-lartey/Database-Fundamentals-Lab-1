@@ -22,7 +22,8 @@ Every fact is stored once, in one place, keyed by the entity it belongs to. The 
 
 | Problem in the raw export | Fix in the schema |
 |---|---|
-| Abena's phone typed two ways (`0244111222`, `024 411 1222`) | `guardian` table with `UNIQUE (lower(email))` and `CHECK (email = lower(email))` |
+| Guardian email typed two ways (`TETTEH.G@example.com` vs `tetteh.g@example.com`) | `guardian` table with `UNIQUE (email)` and `CHECK (email = lower(email))` — one row per real guardian |
+| Phone format inconsistency (`0244111222` vs `024 411 1222`) | Not a schema issue: `phone TEXT` accepts both, and two guardians may share a number. Normalised in `seed.sql` for consistency, not constrained |
 | `tutors.csv.subjects = 'Maths; Science'` (list in a cell) | `tutor_subject` join table |
 | Student repeats on every session row | `student` table; `session_student` links them |
 | `rescheduled_from` on the same row as the new time | `session_reschedule` history table |
@@ -109,7 +110,7 @@ group session:      session_id = 7, capacity = 6
                     session_student: (7, 3), (7, 4), (7, 5) ← many rows
 ```
 
-Same model, same queries, same constraints. Q1's `EXISTS (… attendance = 'ATTENDED')` already means *"at least one student attended"*, which is still correct for a group. Ambiguity [MODEL.md #16](MODEL.md#ambiguity-log).
+Same model, same queries, same constraints. Q1's `EXISTS (… attendance = 'ATTENDED')` already means *"at least one student attended"*, which is still correct for a group. Ambiguity [MODEL.md #1](MODEL.md#ambiguity-log).
 
 ---
 
@@ -175,9 +176,7 @@ Documented here, not fixed, because each is out of the brief's scope.
 |---|---|---|
 | `changed_by` records `current_user` (the DB role, e.g. `postgres`), not the staff member | `session_change`, `session_reschedule`, `rate_change` | No staff table exists in the brief. Real attribution needs a staff table + `SET LOCAL app.staff_id` per transaction. Live-review answer: *"I know it says postgres; the fix is a staff table, which I chose not to add scope for."* |
 | `session_student` changes (attendance, `rate_charged`) are not audited | `session_student` | The frozen snapshot answers the billing question from the row itself; a full edit history is out of scope. |
-| Direct `UPDATE` on `session.start_time` bypasses `session_reschedule` | Application-level (no trigger) | Trigger would need to know it is *not* a reschedule; too easy to get wrong. The app writes both in one transaction (see the note under Referential actions in [`MODEL.md`](MODEL.md#referential-actions)). |
-| `session.tutor_id` / `subject_id` changes not audited by trigger | `session_change` (only fires on status) | Status changes are what a disputed bill turns on. Broader audit is stretch. |
-| `session_student.rate_change_id` was not guarded to the same student | `session_student` FK | - **Fixed** — composite FK `(student_id, rate_change_id) → rate_change(student_id, rate_change_id)`.|
+| `session.tutor_id` / `subject_id` changes are not audited by trigger | `session_change` fires only on `status`; `session_reschedule` fires only on `start_time` | Status and time are what a disputed bill turns on. Reassigning a tutor mid-history is out of scope. |
 | `rate_change.old_rate` is derivable | `rate_change` | Kept as a deliberate snapshot — the value the manager saw at write time. If a previous row is later corrected, `old_rate` stays as the audit record. |
 | No show billing | Queries Q1/Q2 (filter `attendance = 'ATTENDED'`) | No-shows stored but neither delivered nor billed, matching the raw export where `NO_SHOW` was its own status. Billing it is one clause in Q2 (`attendance IN ('ATTENDED','NO_SHOW')`). Ambiguity [MODEL.md #10](MODEL.md#ambiguity-log). |
 | `tutor_subject` records the roster but is not enforced on `session` | `session.subject_id` is free | 18 of 41 historical sessions contradict `tutors.csv`. A constraint would reject real history. Ambiguity [MODEL.md #13](MODEL.md#ambiguity-log). |

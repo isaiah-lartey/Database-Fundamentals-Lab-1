@@ -51,8 +51,7 @@ public final class JdbcStudentDao implements StudentDao {
 
     @Override
     public List<Student> findAll() {
-        SqlCommand command = new SqlCommand(SELECT_ALL, "Listing students");
-        return jdbc.query(command, JdbcStudentDao::toStudent);
+        return jdbc.query(new SqlCommand(SELECT_ALL, "Listing students"), JdbcStudentDao::toStudent);
     }
 
     @Override
