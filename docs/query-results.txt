@@ -1,8 +1,8 @@
 -- Bright Path Tutoring Centre: answers to BUSINESS_QUESTIONS.md. Run after schema.sql and seed.sql.
 -- "Today" is 2025-02-28, so "last month" is February 2025: start_time >= '2025-02-01' AND < '2025-03-01'.
 -- Half-open range, so a session at 23:30 on 28 Feb is still counted and nothing in March is.
--- "Completed" follows the source export, where NO_SHOW was its own status: the session is COMPLETED
--- and the student ATTENDED. A no-show is stored (attendance = 'NO_SHOW') but not counted as delivered.
+-- Status says the slot took place; attendance decides whether it counts as delivered and billed.
+-- A NO_SHOW is stored (attendance = 'NO_SHOW') but neither delivered nor billed.
 
 -- Q1. Completed sessions per tutor in February, including tutors with none.
 -- LEFT JOIN keeps every tutor; the February and COMPLETED filters sit in ON, because in WHERE they

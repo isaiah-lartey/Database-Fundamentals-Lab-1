@@ -12,6 +12,11 @@ DROP TABLE IF EXISTS progress_note, session_change, session_reschedule, session_
     session, rate_change, tutor_subject, guardian_student,
     subject, tutor, student, guardian CASCADE;
 
+-- Drop trigger functions so the file re-runs cleanly (triggers drop with their tables).
+DROP FUNCTION IF EXISTS enforce_session_capacity() CASCADE;
+DROP FUNCTION IF EXISTS log_session_change() CASCADE;
+DROP FUNCTION IF EXISTS prevent_capacity_below_enrolled() CASCADE;
+
 CREATE TABLE guardian (
     guardian_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name        TEXT    NOT NULL,
@@ -107,7 +112,7 @@ CREATE TABLE session_student (
 );
 
 -- Every move of a session's start time: from, to, why, who, when.
--- The app updates session.start_time and inserts this row in ONE transaction.
+-- Written by the log_session_change trigger on session.start_time UPDATE.
 CREATE TABLE session_reschedule (
     session_reschedule_id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     session_id            INT         NOT NULL REFERENCES session (session_id) ON DELETE RESTRICT,
@@ -163,8 +168,9 @@ CREATE TRIGGER session_capacity_check
 BEFORE INSERT ON session_student
 FOR EACH ROW EXECUTE FUNCTION enforce_session_capacity();
 
--- Audit: log any non-time field change on a session (e.g. status).
--- Time moves are logged by the app in session_reschedule.
+-- Audit: log changes on a session.
+--   status change      -> session_change row
+--   start_time change  -> session_reschedule row (from, to, who, when)
 -- current_user is the DB role, not the app user; see RATIONALE.
 CREATE FUNCTION log_session_change() RETURNS TRIGGER AS $$
 BEGIN
@@ -172,11 +178,34 @@ BEGIN
         INSERT INTO session_change (session_id, field_changed, old_value, new_value, changed_by, changed_at)
         VALUES (NEW.session_id, 'status', OLD.status, NEW.status, current_user::text, now());
     END IF;
+    IF OLD.start_time IS DISTINCT FROM NEW.start_time THEN
+        INSERT INTO session_reschedule (session_id, from_start_time, to_start_time, changed_by, changed_at)
+        VALUES (NEW.session_id, OLD.start_time, NEW.start_time, current_user::text, now());
+    END IF;
     RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER session_status_audit
 AFTER UPDATE ON session
 FOR EACH ROW EXECUTE FUNCTION log_session_change();
+
+-- Capacity floor: refuse lowering session.capacity below the enrolled count.
+CREATE FUNCTION prevent_capacity_below_enrolled() RETURNS TRIGGER AS $$
+DECLARE
+    enrolled INT;
+BEGIN
+    IF NEW.capacity < OLD.capacity THEN
+        SELECT COUNT(*) INTO enrolled FROM session_student WHERE session_id = NEW.session_id;
+        IF NEW.capacity < enrolled THEN
+            RAISE EXCEPTION 'session % has % enrolled; capacity cannot go below that', NEW.session_id, enrolled
+                USING ERRCODE = 'check_violation';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+CREATE TRIGGER session_capacity_floor
+BEFORE UPDATE ON session
+FOR EACH ROW EXECUTE FUNCTION prevent_capacity_below_enrolled();
 
 COMMIT;

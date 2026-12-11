@@ -21,11 +21,11 @@ SELECT
     COALESCE(chg.trail, '(no status change)')       AS status_change_trail,
     chg.last_status_change_at
 FROM session s
-JOIN tutor          t   ON t.tutor_id    = s.tutor_id
-JOIN subject        sub ON sub.subject_id = s.subject_id
-JOIN session_student ss ON ss.session_id = s.session_id
-JOIN student        st  ON st.student_id = ss.student_id
-JOIN rate_change    rc  ON rc.rate_change_id = ss.rate_change_id
+JOIN tutor           t   ON t.tutor_id    = s.tutor_id
+JOIN subject         sub ON sub.subject_id = s.subject_id
+LEFT JOIN session_student ss ON ss.session_id = s.session_id
+LEFT JOIN student         st ON st.student_id = ss.student_id
+LEFT JOIN rate_change     rc ON rc.rate_change_id = ss.rate_change_id
 LEFT JOIN LATERAL (
     SELECT COUNT(*) AS reschedule_count,
            STRING_AGG(

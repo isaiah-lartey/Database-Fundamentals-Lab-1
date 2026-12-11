@@ -45,3 +45,21 @@ UPDATE 1
 
 ROLLBACK
 
+== Test 9: start_time update is audited
+BEGIN; UPDATE session SET start_time='2025-02-19 19:00' WHERE session_id=38; SELECT session_id, from_start_time, to_start_time, changed_by FROM session_reschedule WHERE session_id=38; ROLLBACK;
+BEGIN
+UPDATE 1
+ session_id |   from_start_time   |    to_start_time    |        changed_by         
+------------+---------------------+---------------------+---------------------------
+         38 | 2025-02-12 18:00:00 | 2025-02-13 18:00:00 | Unknown (from CSV export)
+         38 | 2025-02-13 18:00:00 | 2025-02-19 18:00:00 | Unknown (from CSV export)
+         38 | 2025-02-19 18:00:00 | 2025-02-19 19:00:00 | postgres
+(3 rows)
+
+ROLLBACK
+
+== Test 10: capacity cannot drop below enrolled
+UPDATE session SET capacity=0 WHERE session_id=1;
+ERROR:  session 1 has 1 enrolled; capacity cannot go below that
+CONTEXT:  PL/pgSQL function prevent_capacity_below_enrolled() line 8 at RAISE
+
