@@ -120,7 +120,11 @@ SQL
 
 Expected: `ERROR: duplicate key value violates unique constraint "one_booking_per_tutor_slot"`.
 
-## Design in one page
+### 7. Optional: coverage and mutation testing
+
+```bash
+mvn jacoco:report             # coverage report at target/site/jacoco/index.html
+mvn pitest:mutationCoverage   # mutation tests
 
 - **3NF** throughout — `MODEL.md §Third normal form`.
 - **Double-booking** blocked three ways: partial `UNIQUE`, `EXCLUDE` on ranges, capacity trigger on `session_student`.
@@ -133,9 +137,3 @@ Expected: `ERROR: duplicate key value violates unique constraint "one_booking_pe
 
 `RATIONALE.md §8`. Short version: `changed_by` is the DB role, not a staff member; `session_student` edits are unaudited; `tutor_subject` recorded, not enforced.
 
-### 7. Optional: coverage and mutation testing
-
-```bash
-mvn jacoco:report             # coverage report at target/site/jacoco/index.html
-mvn pitest:mutationCoverage   # mutation tests
-```
