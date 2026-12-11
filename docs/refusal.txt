@@ -29,3 +29,19 @@ INSERT INTO guardian(name,phone,email) VALUES ('X','0','X@EXAMPLE.COM');
 ERROR:  new row for relation "guardian" violates check constraint "guardian_email_check"
 DETAIL:  Failing row contains (8, X, 0, X@EXAMPLE.COM, t).
 
+== Test 7: one-to-one session at capacity
+INSERT INTO session_student(session_id,student_id,attendance,rate_change_id,rate_charged) SELECT 1, s.student_id, 'ATTENDED', (SELECT rate_change_id FROM rate_change WHERE student_id=s.student_id ORDER BY effective_from LIMIT 1), 80 FROM student s WHERE s.name='Kojo Mensah';
+ERROR:  session 1 is at capacity 1
+CONTEXT:  PL/pgSQL function enforce_session_capacity() line 9 at RAISE
+
+== Test 8: status change is audited
+BEGIN; UPDATE session SET status='CANCELLED' WHERE session_id=1; SELECT session_id,field_changed,old_value,new_value,changed_by FROM session_change; ROLLBACK;
+BEGIN
+UPDATE 1
+ session_id | field_changed | old_value | new_value | changed_by 
+------------+---------------+-----------+-----------+------------
+          1 | status        | COMPLETED | CANCELLED | postgres
+(1 row)
+
+ROLLBACK
+
