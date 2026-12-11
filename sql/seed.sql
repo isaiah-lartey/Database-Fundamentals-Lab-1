@@ -61,18 +61,18 @@ SELECT g.guardian_id, s.student_id FROM (VALUES
 ) v(email, student)
 JOIN guardian g ON g.email = v.email JOIN student s ON s.name = v.student;
 
-INSERT INTO rate_change (student_id, old_rate, new_rate, effective_from, changed_by)
-SELECT s.student_id, v.old_rate, v.new_rate, v.effective_from::date, v.changed_by FROM (VALUES
-  ('Selorm Agbeko',NULL::numeric,80::numeric,'2025-02-01','Data migration'),
-  ('Esi Quaye',NULL::numeric,60::numeric,'2025-02-01','Data migration'),
-  ('Kojo Mensah',NULL::numeric,60::numeric,'2025-02-01','Data migration'),
-  ('Kojo Mensah',60::numeric,70::numeric,'2025-02-15','Centre manager'),
-  ('Abena Osei',NULL::numeric,50::numeric,'2025-02-01','Data migration'),
-  ('Abena Osei',50::numeric,60::numeric,'2025-02-15','Centre manager'),
-  ('Maimuna Iddrisu',NULL::numeric,60::numeric,'2025-02-01','Data migration'),
-  ('Adwoa Frimpong',NULL::numeric,80::numeric,'2025-02-01','Data migration'),
-  ('Fiifi Tetteh',NULL::numeric,60::numeric,'2025-02-01','Data migration')
-) v(student, old_rate, new_rate, effective_from, changed_by)
+INSERT INTO rate_change (student_id, old_rate, new_rate, effective_from, changed_by, changed_at)
+SELECT s.student_id, v.old_rate, v.new_rate, v.effective_from::date, v.changed_by, v.changed_at::timestamptz FROM (VALUES
+  ('Selorm Agbeko',NULL::numeric,80::numeric,'2025-02-01','Data migration','2025-02-01 09:00'),
+  ('Esi Quaye',NULL::numeric,60::numeric,'2025-02-01','Data migration','2025-02-01 09:00'),
+  ('Kojo Mensah',NULL::numeric,60::numeric,'2025-02-01','Data migration','2025-02-01 09:00'),
+  ('Kojo Mensah',60::numeric,70::numeric,'2025-02-15','Centre manager','2025-02-15 09:00'),
+  ('Abena Osei',NULL::numeric,50::numeric,'2025-02-01','Data migration','2025-02-01 09:00'),
+  ('Abena Osei',50::numeric,60::numeric,'2025-02-15','Centre manager','2025-02-15 09:00'),
+  ('Maimuna Iddrisu',NULL::numeric,60::numeric,'2025-02-01','Data migration','2025-02-01 09:00'),
+  ('Adwoa Frimpong',NULL::numeric,80::numeric,'2025-02-01','Data migration','2025-02-01 09:00'),
+  ('Fiifi Tetteh',NULL::numeric,60::numeric,'2025-02-01','Data migration','2025-02-01 09:00')
+) v(student, old_rate, new_rate, effective_from, changed_by, changed_at)
 JOIN student s ON s.name = v.student;
 
 INSERT INTO session (session_id, tutor_id, subject_id, start_time, duration_min, status)
@@ -167,9 +167,9 @@ JOIN rate_change rc ON rc.student_id = s.student_id AND rc.effective_from = v.ef
 
 -- Abena's Science lesson: 12 Feb 18:00 -> 13 Feb 18:00 -> 19 Feb 18:00 (the CSV spread it over rows 36, 37, 38).
 -- The CSV does not say who moved it or why, so changed_by records that.
-INSERT INTO session_reschedule (session_id, from_start_time, to_start_time, changed_by) VALUES
-  (38, '2025-02-12 18:00', '2025-02-13 18:00', 'Unknown (from CSV export)'),
-  (38, '2025-02-13 18:00', '2025-02-19 18:00', 'Unknown (from CSV export)');
+INSERT INTO session_reschedule (session_id, from_start_time, to_start_time, changed_by, changed_at) VALUES
+  (38, '2025-02-12 18:00', '2025-02-13 18:00', 'Unknown (from CSV export)', '2025-02-12 18:00'),
+  (38, '2025-02-13 18:00', '2025-02-19 18:00', 'Unknown (from CSV export)', '2025-02-13 18:00');
 
 INSERT INTO progress_note (session_id, student_id, author, written_at, body)
 SELECT v.session_id, s.student_id, v.author, v.start_time::timestamp + interval '1 hour', v.body
